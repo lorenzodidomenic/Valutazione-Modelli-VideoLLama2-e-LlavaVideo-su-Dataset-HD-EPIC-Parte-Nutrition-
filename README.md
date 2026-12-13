@@ -94,8 +94,8 @@ results/                     un .jsonl per modello e condizione, versionati insi
   baseline/  oracolo/
 
 scripts/                     strumenti da lanciare dal Mac
-  sync_drive.sh              copia src/, data/ e notebooks/ su Google Drive
-  migra_drive.sh             una tantum: sposta i risultati su Drive nella nuova struttura
+  sync_drive.sh              locale -> Drive (TESI): carica notebooks/, src/ e data/
+  scarica_risultati.sh       Drive (TESI) -> locale: scarica i risultati in results/
   costruisci_oracoli.py      genera oracoli.json
   id_videos_fetching.py      stampa il comando del downloader ufficiale
 
@@ -106,6 +106,26 @@ docs/                        relazione del corso, bug aperti, paper di riferimen
 ```
 
 ---
+
+## Sincronizzazione con Drive
+
+I notebook girano su Colab e leggono/scrivono nella cartella `TESI` di Google Drive. Dal Mac si
+sincronizza con [rclone](https://rclone.org/), senza installare Google Drive desktop.
+
+Configurazione, una volta sola:
+
+```bash
+brew install rclone
+rclone config      # n (new remote) -> nome: gdrive-tesi -> storage: drive -> scope: 1 (full access)
+                   # il resto Invio; "Use web browser to authenticate": y, si apre il browser
+```
+
+Uso:
+
+```bash
+scripts/sync_drive.sh            # Mac -> Drive: notebooks/, src/, data/   (-n = prova a vuoto)
+scripts/scarica_risultati.sh     # Drive -> Mac: TESI/results/ in results/ (-n = prova a vuoto)
+```
 
 ## Riprodurre gli esperimenti
 

@@ -1,37 +1,45 @@
 #!/bin/bash
-# sync_drive.sh - copia codice, dati piccoli e notebook dal Mac a Google Drive.
+# sync_drive.sh - LOCALE -> REMOTO: carica notebook (e quello che serve loro) su Google Drive.
 #
-# Uso:   scripts/sync_drive.sh          copia
-#        scripts/sync_drive.sh -n       prova a vuoto: mostra cosa copierebbe, senza copiare
+# Uso:   scripts/sync_drive.sh          carica
+#        scripts/sync_drive.sh -n       prova a vuoto: mostra cosa caricherebbe, senza caricare
 #
-# Su Drive la cartella "Progetto Deep Learning 1" ha la stessa struttura del repository
-# per queste parti, cosi' src/hdepic/*.py calcola gli stessi percorsi sul Mac e su Colab:
-#   src/        codice (solo .py)
-#   data/       annotazioni HD-EPIC e dati derivati (json piccoli)
-#   notebooks/  i notebook da aprire con Colab
-# I video, i fotogrammi e results/ restano solo su Drive e non vengono toccati.
+# Usa rclone (nessun Google Drive desktop necessario): serve un remote chiamato "gdrive-tesi",
+# da configurare una volta sola, vedi README ("Sincronizzazione con Drive").
 #
-# Solo Mac -> Drive. Non cancella nulla su Drive (niente --delete).
+# Su Drive la cartella "TESI" ha la stessa struttura del repository, cosi' src/hdepic/*.py
+# calcola gli stessi percorsi sul Mac e su Colab:
+#   notebooks/  i notebook da aprire con Colab (solo .ipynb)
+#   src/        codice importato dai notebook (solo .py)
+#   data/       annotazioni HD-EPIC e dati derivati (json piccoli), letti dai notebook
+# I video, i fotogrammi e results/ non vengono toccati (i risultati si scaricano con
+# scripts/scarica_risultati.sh).
+#
+# Il Mac e' la copia di riferimento: i file diversi su Drive vengono sovrascritti.
+# Non cancella nulla su Drive (rclone copy, non sync).
 set -euo pipefail
 
 PROG="$(cd "$(dirname "$0")/.." && pwd)"   # radice del progetto: la cartella sopra scripts/
-DRIVE=$(echo "$HOME"/Library/CloudStorage/GoogleDrive-*/"Il mio Drive/Progetto Deep Learning 1")
-[ -d "$DRIVE" ] || { echo "Cartella Drive non trovata: $DRIVE (Google Drive e' aperto?)"; exit 1; }
+REMOTO="${DRIVE_REMOTE:-gdrive-tesi:TESI}"
+
+command -v rclone >/dev/null || { echo "rclone non installato: brew install rclone"; exit 1; }
+rclone listremotes | grep -qx "${REMOTO%%:*}:" || { echo "Remote '${REMOTO%%:*}' non configurato: rclone config (vedi README)"; exit 1; }
+rclone lsf "$REMOTO" --max-depth 1 >/dev/null 2>&1 || { echo "Cartella non trovata su Drive: $REMOTO"; exit 1; }
 
 # Sempre un elemento nell'array: con la bash 3.2 di macOS e set -u un array vuoto da' "unbound variable"
-PROVA=(--itemize-changes)
-[ "${1:-}" = "-n" ] && PROVA=(--dry-run) && echo "== PROVA A VUOTO: nessun file viene copiato =="
+PROVA=(--progress)
+[ "${1:-}" = "-n" ] && PROVA=(--dry-run -v) && echo "== PROVA A VUOTO: nessun file viene caricato =="
 
-ESCLUDI=(--exclude 'venv/' --exclude '.venv/' --exclude '__pycache__/' --exclude '.git/'
-         --exclude '.ipynb_checkpoints/' --exclude '.DS_Store' --exclude '*.mp4')
+ESCLUDI=(--exclude '.venv/**' --exclude 'venv/**' --exclude '__pycache__/**'
+         --exclude '.ipynb_checkpoints/**' --exclude '.DS_Store' --exclude '*.mp4')
 
-echo "-- codice: src/ -> src/   (solo .py)"
-rsync -rtv "${PROVA[@]}" "${ESCLUDI[@]}" --include '*/' --include '*.py' --exclude '*' \
-      "$PROG/src/" "$DRIVE/src/"
+echo "-- notebook: notebooks/ -> $REMOTO/notebooks   (solo .ipynb)"
+rclone copy "$PROG/notebooks" "$REMOTO/notebooks" "${PROVA[@]}" "${ESCLUDI[@]}" --include '*.ipynb'
 
-echo "-- dati: data/ -> data/"
-rsync -rtv "${PROVA[@]}" "${ESCLUDI[@]}" "$PROG/data/" "$DRIVE/data/"
+echo "-- codice: src/ -> $REMOTO/src   (solo .py)"
+rclone copy "$PROG/src" "$REMOTO/src" "${PROVA[@]}" "${ESCLUDI[@]}" --include '*.py'
 
-echo "-- notebook: notebooks/ -> notebooks/   (solo .ipynb)"
-rsync -rtv "${PROVA[@]}" "${ESCLUDI[@]}" --include '*/' --include '*.ipynb' --exclude '*' \
-      "$PROG/notebooks/" "$DRIVE/notebooks/"
+echo "-- dati: data/ -> $REMOTO/data"
+rclone copy "$PROG/data" "$REMOTO/data" "${PROVA[@]}" "${ESCLUDI[@]}"
+
+echo "Fatto. Su Colab: apri i notebook da Drive > TESI > notebooks."
